@@ -271,8 +271,8 @@ function Postal_Select:ProcessNext()
 				Postal:Print(format("%s %d: %s%s", L["Open"], mailIndex, msgSubject or "", moneyString))
 			end
 
-			-- Skip mail if it contains a CoD or if its from a GM
-			if (msgCOD and msgCOD > 0) or (isGM) then
+			-- Skip mail if it contains a CoD (Tofu: GM-stationery mail is taken like any other mail)
+			if msgCOD and msgCOD > 0 then
 				skipFlag = true
 				selectedMail[mailIndex] = nil
 				mailIndex = mailIndex - 1

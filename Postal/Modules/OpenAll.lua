@@ -190,8 +190,8 @@ function Postal_OpenAll:ProcessNext()
 
 		local sender, msgSubject, msgMoney, msgCOD, _, msgItem, _, _, msgText, _, isGM = select(3, GetInboxHeaderInfo(mailIndex))
 
-		-- Skip mail if it contains a CoD or if its from a GM
-		if (msgCOD and msgCOD > 0) or (isGM) then
+		-- Skip mail if it contains a CoD (Tofu: GM-stationery mail is taken like any other mail)
+		if msgCOD and msgCOD > 0 then
 			skipFlag = true
 			mailIndex = mailIndex - 1
 			attachIndex = ATTACHMENTS_MAX_RECEIVE
