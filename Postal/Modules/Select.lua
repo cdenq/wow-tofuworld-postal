@@ -21,11 +21,14 @@ local wait
 local skipFlag
 local invFull
 local lastCheck
+-- Tofu: event-driven taking
+local takeTime = 0
+local returnPending
 
 local updateFrame = CreateFrame("Frame")
 updateFrame:Hide()
 updateFrame:SetScript("OnShow", function(self)
-	self.time = Postal.db.profile.OpenSpeed
+	self.time = Postal.TakePoll
 end)
 updateFrame:SetScript("OnUpdate", function(self, elapsed)
 	self.time = self.time - elapsed
@@ -206,6 +209,8 @@ function Postal_Select:HandleSelect(mode)
 	end
 
 	self:RegisterEvent("UI_ERROR_MESSAGE")
+	self:RegisterEvent("MAIL_INBOX_UPDATE")
+	returnPending = nil
 	self:ProcessNext()
 end
 
@@ -224,6 +229,11 @@ function Postal_Select:ProcessNext()
 
 			-- Check if we need to wait for the mailbox to change
 			if wait then
+				-- Tofu: honor the minimum delay between takes
+				if GetTime() - takeTime < Postal.db.profile.OpenSpeed then
+					updateFrame:Show()
+					return
+				end
 				local attachCount, goldCount = Postal:CountItemsAndMoney()
 				if lastNumGold ~= goldCount then
 					-- Process next mail, gold has been taken
@@ -244,6 +254,15 @@ function Postal_Select:ProcessNext()
 						attachIndex = ATTACHMENTS_MAX_RECEIVE
 						return self:ProcessNext() -- tail call
 					end
+				elseif GetTime() - takeTime > Postal.TakeTimeout then
+					-- Tofu: the server never confirmed this take; skip the mail instead of waiting forever
+					wait = false
+					lastItem = false
+					skipFlag = true
+					selectedMail[mailIndex] = nil
+					mailIndex = mailIndex - 1
+					attachIndex = ATTACHMENTS_MAX_RECEIVE
+					return self:ProcessNext() -- tail call
 				else
 					-- Wait longer until something in the mailbox changes
 					updateFrame:Show()
@@ -290,6 +309,7 @@ function Postal_Select:ProcessNext()
 				-- If there's attachments, take the item
 				--Postal:Print("Getting Item from Message "..mailIndex..", "..attachIndex)
 				TakeInboxItem(mailIndex, attachIndex)
+				takeTime = GetTime()
 
 				lastNumAttach, lastNumGold = Postal:CountItemsAndMoney()
 				wait = true
@@ -305,6 +325,7 @@ function Postal_Select:ProcessNext()
 				-- No attachments, but there is money
 				--Postal:Print("Getting Gold from Message "..mailIndex)
 				TakeInboxMoney(mailIndex)
+				takeTime = GetTime()
 
 				lastNumAttach, lastNumGold = Postal:CountItemsAndMoney()
 				wait = true
@@ -324,7 +345,7 @@ function Postal_Select:ProcessNext()
 				Postal:Print(L["Return"].." "..mailIndex..": "..msgSubject)
 			end
 			if not wasReturned and canReply then
-				self:RegisterEvent("MAIL_INBOX_UPDATE")
+				returnPending = true
 				ReturnInboxItem(mailIndex)
 				selectedMail[mailIndex] = nil
 				mailIndex = mailIndex - 1
@@ -364,17 +385,27 @@ function Postal_Select:InboxFrame_Update()
 	end
 end
 
+-- Tofu: open mode goes on as soon as the server answers; return mode waits for the inbox update after each return, as before
 function Postal_Select:MAIL_INBOX_UPDATE()
-	--Postal:Print("update")
-	self:UnregisterEvent("MAIL_INBOX_UPDATE")
-	updateFrame:Show()
+	if currentMode then
+		if wait then
+			updateFrame:Hide()
+			self:ProcessNext()
+		end
+	elseif returnPending then
+		returnPending = nil
+		updateFrame:Show()
+	end
 end
 
 function Postal_Select:Reset(event)
 	if not self:IsHooked("InboxFrame_Update") then self:RawHook("InboxFrame_Update", true) end
 
 	updateFrame:Hide()
+	wait = false
+	returnPending = nil
 	self:UnregisterEvent("UI_ERROR_MESSAGE")
+	self:UnregisterEvent("MAIL_INBOX_UPDATE")
 
 	wipe(selectedMail)
 

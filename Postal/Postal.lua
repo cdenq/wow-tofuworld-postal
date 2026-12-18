@@ -8,7 +8,7 @@ local defaults = {
 		ModuleEnabledState = {
 			["*"] = true
 		},
-		OpenSpeed = 0.50,
+		OpenSpeed = 0,
 		Select = {
 			SpamChat = true,
 			KeepFreeSpace = 1,
@@ -58,6 +58,11 @@ local _G = getfenv(0)
 local t = {}
 local aboutFrame
 Postal.keepFreeOptions = {0, 1, 2, 3, 5, 10, 15, 20, 25, 30}
+-- Tofu: minimum delay in seconds between mail takes (OpenSpeed); 0 means take the next item as soon as the server confirms the last one
+Postal.openSpeedOptions = {0, 0.1, 0.2, 0.3, 0.5, 1}
+-- Tofu: while waiting on the server, recheck the inbox this often (also on every MAIL_INBOX_UPDATE), and give up on one take after TakeTimeout seconds
+Postal.TakePoll = 0.1
+Postal.TakeTimeout = 5
 
 -- Use a common frame and setup some common functions for the Postal dropdown menus
 local Postal_DropDownMenu = CreateFrame("Frame", "Postal_DropDownMenu")
@@ -292,18 +297,10 @@ function Postal.Menu(self, level)
 
 	elseif level == 2 then
 		if UIDROPDOWNMENU_MENU_VALUE == "OpenSpeed" then
+			-- Tofu: mail is taken as soon as the server confirms each take; this is only a minimum delay between takes
 			local speed = Postal.db.profile.OpenSpeed
-			for i = 0, 13 do
-				local s = 0.3 + i*0.05
-				info.text = format("%0.2f", s)
-				info.func = Postal.SetOpenSpeed
-				info.checked = s == speed
-				info.arg1 = s
-				UIDropDownMenu_AddButton(info, level)
-			end
-			for i = 0, 8 do
-				local s = 1 + i*0.5
-				info.text = format("%0.2f", s)
+			for _, s in ipairs(Postal.openSpeedOptions) do
+				info.text = s == 0 and "0.00 (as fast as the server answers)" or format("%0.2f", s)
 				info.func = Postal.SetOpenSpeed
 				info.checked = s == speed
 				info.arg1 = s

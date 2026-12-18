@@ -16,17 +16,26 @@ local Postal_OpenAllMenuButton
 local skipFlag
 local invFull
 local openAllOverride
+-- Tofu: event-driven taking and the refresh past the 50 mails the client shows
+local takeTime = 0
+local passShown = 0
+local refreshing, refreshStart, refreshAsked, refreshShown
+local REFRESH_RETRY, REFRESH_TIMEOUT = 5, 70
 
 local updateFrame = CreateFrame("Frame")
 updateFrame:Hide()
 updateFrame:SetScript("OnShow", function(self)
-	self.time = Postal.db.profile.OpenSpeed
+	self.time = Postal.TakePoll
 end)
 updateFrame:SetScript("OnUpdate", function(self, elapsed)
 	self.time = self.time - elapsed
 	if self.time <= 0 then
 		self:Hide()
-		Postal_OpenAll:ProcessNext()
+		if refreshing then
+			Postal_OpenAll:CheckRefresh()
+		else
+			Postal_OpenAll:ProcessNext()
+		end
 	end
 end)
 
@@ -84,16 +93,10 @@ function Postal_OpenAll:MAIL_SHOW()
 end
 
 function Postal_OpenAll:OpenAll()
-	mailIndex = GetInboxNumItems() or 0
-	attachIndex = ATTACHMENTS_MAX_RECEIVE
 	invFull = nil
 	skipFlag = false
-	lastItem = false
-	lastNumAttach = nil
-	lastNumGold = nil
-	wait = false
 	openAllOverride = IsShiftKeyDown()
-	if mailIndex == 0 then
+	if (GetInboxNumItems() or 0) == 0 then
 		return
 	end
 
@@ -101,13 +104,62 @@ function Postal_OpenAll:OpenAll()
 	button:SetText(L["In Progress"])
 
 	self:RegisterEvent("UI_ERROR_MESSAGE")
+	self:RegisterEvent("MAIL_INBOX_UPDATE")
+	self:StartPass()
+end
+
+-- Tofu: one pass over the mail the client shows (at most 50), last to first
+function Postal_OpenAll:StartPass()
+	refreshing = nil
+	mailIndex = GetInboxNumItems() or 0
+	passShown = mailIndex
+	attachIndex = ATTACHMENTS_MAX_RECEIVE
+	lastItem = false
+	lastNumAttach = nil
+	lastNumGold = nil
+	wait = false
+	button:SetText(L["In Progress"])
 	self:ProcessNext()
+end
+
+-- Tofu: the server answered (or the inbox changed): go on at once instead of waiting for the next poll
+function Postal_OpenAll:MAIL_INBOX_UPDATE()
+	if refreshing then
+		updateFrame:Hide()
+		self:CheckRefresh()
+	elseif wait then
+		updateFrame:Hide()
+		self:ProcessNext()
+	end
+end
+
+-- Tofu: after a pass, more mail waits on the server than the client shows: ask for the list again and go on when it arrives
+function Postal_OpenAll:CheckRefresh()
+	local shown = GetInboxNumItems() or 0
+	if shown > refreshShown then
+		return self:StartPass()
+	end
+	local now = GetTime()
+	if now - refreshStart > REFRESH_TIMEOUT then
+		Postal:Print("The server did not send the rest of your mail. Close and reopen the mailbox, then click Open All again.")
+		return self:Finish()
+	end
+	if now - refreshAsked >= REFRESH_RETRY then
+		refreshAsked = now
+		CheckInbox()
+	end
+	updateFrame:Show()
 end
 
 function Postal_OpenAll:ProcessNext()
 	if mailIndex > 0 then
 		-- Check if we need to wait for the mailbox to change
 		if wait then
+			-- Tofu: honor the minimum delay between takes
+			if GetTime() - takeTime < Postal.db.profile.OpenSpeed then
+				updateFrame:Show()
+				return
+			end
 			local attachCount, goldCount = Postal:CountItemsAndMoney()
 			if lastNumGold ~= goldCount then
 				-- Process next mail, gold has been taken
@@ -126,6 +178,14 @@ function Postal_OpenAll:ProcessNext()
 					attachIndex = ATTACHMENTS_MAX_RECEIVE
 					return self:ProcessNext() -- tail call
 				end
+			elseif GetTime() - takeTime > Postal.TakeTimeout then
+				-- Tofu: the server never confirmed this take; skip the mail instead of waiting forever
+				wait = false
+				lastItem = false
+				skipFlag = true
+				mailIndex = mailIndex - 1
+				attachIndex = ATTACHMENTS_MAX_RECEIVE
+				return self:ProcessNext() -- tail call
 			else
 				-- Wait longer until something in the mailbox changes
 				updateFrame:Show()
@@ -196,6 +256,7 @@ function Postal_OpenAll:ProcessNext()
 			-- If there's attachments, take the item
 			--Postal:Print("Getting Item from Message "..mailIndex..", "..attachIndex)
 			TakeInboxItem(mailIndex, attachIndex)
+			takeTime = GetTime()
 
 			lastNumAttach, lastNumGold = Postal:CountItemsAndMoney()
 			wait = true
@@ -211,6 +272,7 @@ function Postal_OpenAll:ProcessNext()
 			-- No attachments, but there is money
 			--Postal:Print("Getting Gold from Message "..mailIndex)
 			TakeInboxMoney(mailIndex)
+			takeTime = GetTime()
 
 			lastNumAttach, lastNumGold = Postal:CountItemsAndMoney()
 			wait = true
@@ -224,7 +286,27 @@ function Postal_OpenAll:ProcessNext()
 		end
 
 	else
-		-- Reached the end of opening all selected mail
+		-- Tofu: more mail on the server than the client shows, and this pass emptied at least one mail: fetch the next batch
+		local shown, total = GetInboxNumItems()
+		shown, total = shown or 0, total or 0
+		if total > shown and shown < passShown and not invFull then
+			Postal:Print(format("%d more messages wait on the server; fetching them.", total - shown))
+			refreshing = true
+			refreshShown = shown
+			refreshStart = GetTime()
+			refreshAsked = refreshStart
+			button:SetText("Fetching mail")
+			CheckInbox()
+			updateFrame:Show()
+			return
+		end
+		self:Finish()
+	end
+end
+
+-- Reached the end of opening all selected mail
+function Postal_OpenAll:Finish()
+	do
 		if IsAddOnLoaded("MrPlow") then
 			if MrPlow.DoStuff then
 				MrPlow:DoStuff("stack")
@@ -239,7 +321,10 @@ end
 
 function Postal_OpenAll:Reset(event)
 	updateFrame:Hide()
+	refreshing = nil
+	wait = false
 	self:UnregisterEvent("UI_ERROR_MESSAGE")
+	self:UnregisterEvent("MAIL_INBOX_UPDATE")
 	button:SetText(L["Open All"])
 	Postal:DisableInbox()
 	InboxFrame_Update()
