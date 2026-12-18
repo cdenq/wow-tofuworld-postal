@@ -17,7 +17,6 @@ local skipFlag
 local invFull
 local openAllOverride
 -- Tofu: event-driven taking and the refresh past the 50 mails the client shows
-local takeTime = 0
 local passShown = 0
 local refreshing, refreshStart, refreshAsked, refreshShown
 local REFRESH_RETRY, REFRESH_TIMEOUT = 5, 70
@@ -155,19 +154,15 @@ function Postal_OpenAll:ProcessNext()
 	if mailIndex > 0 then
 		-- Check if we need to wait for the mailbox to change
 		if wait then
-			-- Tofu: honor the minimum delay between takes
-			if GetTime() - takeTime < Postal.db.profile.OpenSpeed then
-				updateFrame:Show()
-				return
-			end
-			local attachCount, goldCount = Postal:CountItemsAndMoney()
-			if lastNumGold ~= goldCount then
+			-- Tofu: the take is done when its own item (or the mail's gold) has left the inbox; Postal:CheckTake re-sends it meanwhile
+			local state = Postal:CheckTake()
+			if state == "landed" and Postal.take.attach == 0 then
 				-- Process next mail, gold has been taken
 				wait = false
 				mailIndex = mailIndex - 1
 				attachIndex = ATTACHMENTS_MAX_RECEIVE
 				return self:ProcessNext() -- tail call
-			elseif lastNumAttach ~= attachCount then
+			elseif state == "landed" then
 				-- Process next item, an attachment has been taken
 				wait = false
 				attachIndex = attachIndex - 1
@@ -178,8 +173,8 @@ function Postal_OpenAll:ProcessNext()
 					attachIndex = ATTACHMENTS_MAX_RECEIVE
 					return self:ProcessNext() -- tail call
 				end
-			elseif GetTime() - takeTime > Postal.TakeTimeout then
-				-- Tofu: the server never confirmed this take; skip the mail instead of waiting forever
+			elseif state == "timeout" then
+				-- Tofu: the take never landed; skip the mail instead of waiting forever
 				wait = false
 				lastItem = false
 				skipFlag = true
@@ -255,10 +250,7 @@ function Postal_OpenAll:ProcessNext()
 		if attachIndex > 0 and not invFull then
 			-- If there's attachments, take the item
 			--Postal:Print("Getting Item from Message "..mailIndex..", "..attachIndex)
-			TakeInboxItem(mailIndex, attachIndex)
-			takeTime = GetTime()
-
-			lastNumAttach, lastNumGold = Postal:CountItemsAndMoney()
+			Postal:StartTake(mailIndex, attachIndex)
 			wait = true
 			-- Find next attachment index backwards
 			local attachIndex2 = attachIndex - 1
@@ -271,10 +263,7 @@ function Postal_OpenAll:ProcessNext()
 		elseif msgMoney > 0 then
 			-- No attachments, but there is money
 			--Postal:Print("Getting Gold from Message "..mailIndex)
-			TakeInboxMoney(mailIndex)
-			takeTime = GetTime()
-
-			lastNumAttach, lastNumGold = Postal:CountItemsAndMoney()
+			Postal:StartTake(mailIndex, 0)
 			wait = true
 
 			updateFrame:Show()

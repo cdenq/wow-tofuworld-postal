@@ -58,11 +58,107 @@ local _G = getfenv(0)
 local t = {}
 local aboutFrame
 Postal.keepFreeOptions = {0, 1, 2, 3, 5, 10, 15, 20, 25, 30}
--- Tofu: minimum delay in seconds between mail takes (OpenSpeed); 0 means take the next item as soon as the server confirms the last one
+-- Tofu: minimum delay in seconds between mail takes (OpenSpeed, default 0), counted from when the last take shows as landed; the learned gap below is added on top when larger
 Postal.openSpeedOptions = {0, 0.1, 0.2, 0.3, 0.5, 1}
--- Tofu: while waiting on the server, recheck the inbox this often (also on every MAIL_INBOX_UPDATE), and give up on one take after TakeTimeout seconds
-Postal.TakePoll = 0.1
-Postal.TakeTimeout = 5
+-- Tofu: taking mail. The 3.3.5a client ignores a mail request sent while its last one is still open, so each take is confirmed by its own item (or the mail's gold) leaving the inbox, and re-sent while it is still there.
+-- TakePoll: how often the inbox is rechecked while waiting (also on every MAIL_INBOX_UPDATE); TakeRetry: re-send a take still in the inbox after this long; TakeMaxSends: sends per take at most; TakeTimeout: give up on one take after this long.
+-- take.gap: learned this session; starts at 0 and grows by TakeGapStep (up to TakeGapMax) each time a take needed a re-send, so the next take waits until this client is ready again.
+Postal.TakePoll = 0.03
+Postal.TakeGapStep = 0.05
+Postal.TakeGapMax = 0.5
+Postal.TakeRetry = 0.4
+Postal.TakeMaxSends = 8
+Postal.TakeTimeout = 10
+Postal.take = {gap = 0}
+
+-- Identifies a mail by fields a take does not change, so a mail that moved to another index is told apart
+local function TakeMailSig(m)
+	local _, _, sender, subject, _, cod, _, _, _, wasReturned = GetInboxHeaderInfo(m)
+	if not sender and not subject then return nil end
+	return (sender or "").."\001"..(subject or "").."\001"..tostring(cod or 0).."\001"..tostring(wasReturned)
+end
+
+local function TakeSend(t)
+	if t.attach > 0 then
+		TakeInboxItem(t.mail, t.attach)
+	else
+		TakeInboxMoney(t.mail)
+	end
+end
+
+-- Takes item `attach` of mail `m`, or its gold when attach is 0
+function Postal:StartTake(m, attach)
+	local t, now = self.take, GetTime()
+	t.mail, t.attach = m, attach
+	t.sig = TakeMailSig(m)
+	t.link = attach > 0 and GetInboxItemLink(m, attach) or nil
+	t.first, t.sent, t.sends, t.landed = now, now, 1, nil
+	TakeSend(t)
+	self:Trace("take %s mail %d%s", attach > 0 and "item" or "gold", m, attach > 0 and (" slot "..attach) or "")
+end
+
+local function TakeStillThere(t)
+	if TakeMailSig(t.mail) ~= t.sig then return false end
+	if t.attach > 0 then
+		return GetInboxItemLink(t.mail, t.attach) == t.link
+	end
+	local money = select(5, GetInboxHeaderInfo(t.mail))
+	return money ~= nil and money > 0
+end
+
+-- Returns "landed", "wait", or "timeout" for the take in progress
+function Postal:CheckTake()
+	local t, now = self.take, GetTime()
+	if not TakeStillThere(t) then
+		if not t.landed then
+			t.landed = now
+			if t.sends > 1 then t.gap = min(t.gap + self.TakeGapStep, self.TakeGapMax) end
+			self:Trace("landed after %.2f s, %d send(s), gap %.2f s", now - t.first, t.sends, t.gap)
+		end
+		if now - t.landed >= max(self.db.profile.OpenSpeed or 0, t.gap) then return "landed" end
+		return "wait"
+	end
+	t.landed = nil
+	if now - t.first > self.TakeTimeout then
+		self:Trace("gave up on mail %d after %.1f s, %d send(s)", t.mail, now - t.first, t.sends)
+		return "timeout"
+	end
+	if now - t.sent >= self.TakeRetry and t.sends < self.TakeMaxSends then
+		t.sent = now
+		t.sends = t.sends + 1
+		TakeSend(t)
+		self:Trace("re-send %d to mail %d%s", t.sends, t.mail, t.attach > 0 and (" slot "..t.attach) or "")
+	end
+	return "wait"
+end
+
+-- Tofu: /postaltrace prints every take, re-send, landing, inbox update, and red error with a timestamp (this session only)
+Postal.trace = false
+function Postal:Trace(fmt, ...)
+	if self.trace then
+		DEFAULT_CHAT_FRAME:AddMessage(format("|cff33ff99Postal trace|r %.2f "..fmt, GetTime(), ...))
+	end
+end
+SLASH_POSTALTRACE1 = "/postaltrace"
+SlashCmdList["POSTALTRACE"] = function()
+	Postal.trace = not Postal.trace
+	DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Postal|r trace "..(Postal.trace and "on (type /postaltrace again to stop)" or "off"))
+end
+local traceFrame = CreateFrame("Frame")
+traceFrame:RegisterEvent("MAIL_INBOX_UPDATE")
+traceFrame:RegisterEvent("UI_ERROR_MESSAGE")
+traceFrame:RegisterEvent("MAIL_CLOSED")
+traceFrame:SetScript("OnEvent", function(self, event, arg1)
+	if not Postal.trace then return end
+	if event == "MAIL_INBOX_UPDATE" then
+		local shown, total = GetInboxNumItems()
+		Postal:Trace("inbox update: %d shown, %d on the server", shown or 0, total or 0)
+	elseif event == "UI_ERROR_MESSAGE" then
+		Postal:Trace("red error: %s", tostring(arg1))
+	else
+		Postal:Trace("mailbox closed")
+	end
+end)
 
 -- Use a common frame and setup some common functions for the Postal dropdown menus
 local Postal_DropDownMenu = CreateFrame("Frame", "Postal_DropDownMenu")
@@ -300,7 +396,7 @@ function Postal.Menu(self, level)
 			-- Tofu: mail is taken as soon as the server confirms each take; this is only a minimum delay between takes
 			local speed = Postal.db.profile.OpenSpeed
 			for _, s in ipairs(Postal.openSpeedOptions) do
-				info.text = s == 0 and "0.00 (as fast as the server answers)" or format("%0.2f", s)
+				info.text = format("%0.2f", s)
 				info.func = Postal.SetOpenSpeed
 				info.checked = s == speed
 				info.arg1 = s
