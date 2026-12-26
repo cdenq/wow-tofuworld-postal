@@ -1,8 +1,8 @@
-﻿local Postal = LibStub("AceAddon-3.0"):GetAddon("Postal")
-local Postal_OpenAll = Postal:NewModule("OpenAll", "AceEvent-3.0")
-local L = LibStub("AceLocale-3.0"):GetLocale("Postal")
-Postal_OpenAll.description = L["A button that collects all attachments and coins from mail."]
-Postal_OpenAll.description2 = L[ [[|cFFFFCC00*|r Simple filters are available for various mail types.
+﻿local TofuMail = LibStub("AceAddon-3.0"):GetAddon("TofuMail")
+local TofuMail_OpenAll = TofuMail:NewModule("OpenAll", "AceEvent-3.0")
+local L = LibStub("AceLocale-3.0"):GetLocale("TofuMail")
+TofuMail_OpenAll.description = L["A button that collects all attachments and coins from mail."]
+TofuMail_OpenAll.description2 = L[ [[|cFFFFCC00*|r Simple filters are available for various mail types.
 |cFFFFCC00*|r Shift-Click the Open All button to override the filters and take ALL mail.
 |cFFFFCC00*|r OpenAll will never delete any mail (mail without text is auto-deleted by the game when all attached items and gold are taken).
 |cFFFFCC00*|r OpenAll will skip CoD mails and mails from Blizzard.
@@ -12,7 +12,7 @@ local mailIndex, attachIndex
 local lastItem, lastNumAttach, lastNumGold
 local wait
 local button
-local Postal_OpenAllMenuButton
+local TofuMail_OpenAllMenuButton
 local skipFlag
 local invFull
 local openAllOverride
@@ -24,23 +24,23 @@ local REFRESH_RETRY, REFRESH_TIMEOUT = 5, 70
 local updateFrame = CreateFrame("Frame")
 updateFrame:Hide()
 updateFrame:SetScript("OnShow", function(self)
-	self.time = Postal.TakePoll
+	self.time = TofuMail.TakePoll
 end)
 updateFrame:SetScript("OnUpdate", function(self, elapsed)
 	self.time = self.time - elapsed
 	if self.time <= 0 then
 		self:Hide()
 		if refreshing then
-			Postal_OpenAll:CheckRefresh()
+			TofuMail_OpenAll:CheckRefresh()
 		else
-			Postal_OpenAll:ProcessNext()
+			TofuMail_OpenAll:ProcessNext()
 		end
 	end
 end)
 
-function Postal_OpenAll:OnEnable()
+function TofuMail_OpenAll:OnEnable()
 	if not button then
-		button = CreateFrame("Button", "PostalOpenAllButton", InboxFrame, "UIPanelButtonTemplate")
+		button = CreateFrame("Button", "TofuMailOpenAllButton", InboxFrame, "UIPanelButtonTemplate")
 		button:SetWidth(120)
 		button:SetHeight(25)
 		if GetLocale() == "frFR" then
@@ -49,49 +49,49 @@ function Postal_OpenAll:OnEnable()
 			button:SetPoint("CENTER", InboxFrame, "TOP", -22, -410)
 		end
 		button:SetText(L["Open All"])
-		button:SetScript("OnClick", function() Postal_OpenAll:OpenAll() end)
+		button:SetScript("OnClick", function() TofuMail_OpenAll:OpenAll() end)
 		button:SetFrameLevel(button:GetFrameLevel() + 1)
 	end
-	if not Postal_OpenAllMenuButton then
+	if not TofuMail_OpenAllMenuButton then
 		-- Create the Menu Button
-		Postal_OpenAllMenuButton = CreateFrame("Button", "Postal_OpenAllMenuButton", InboxFrame);
-		Postal_OpenAllMenuButton:SetWidth(30);
-		Postal_OpenAllMenuButton:SetHeight(30);
-		Postal_OpenAllMenuButton:SetPoint("LEFT", button, "RIGHT", -2, 0);
-		Postal_OpenAllMenuButton:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up");
-		Postal_OpenAllMenuButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Round");
-		Postal_OpenAllMenuButton:SetDisabledTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Disabled");
-		Postal_OpenAllMenuButton:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down");
-		Postal_OpenAllMenuButton:SetScript("OnClick", function(self, button, down)
-			if Postal_DropDownMenu.initialize ~= Postal_OpenAll.ModuleMenu then
+		TofuMail_OpenAllMenuButton = CreateFrame("Button", "TofuMail_OpenAllMenuButton", InboxFrame);
+		TofuMail_OpenAllMenuButton:SetWidth(30);
+		TofuMail_OpenAllMenuButton:SetHeight(30);
+		TofuMail_OpenAllMenuButton:SetPoint("LEFT", button, "RIGHT", -2, 0);
+		TofuMail_OpenAllMenuButton:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up");
+		TofuMail_OpenAllMenuButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Round");
+		TofuMail_OpenAllMenuButton:SetDisabledTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Disabled");
+		TofuMail_OpenAllMenuButton:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down");
+		TofuMail_OpenAllMenuButton:SetScript("OnClick", function(self, button, down)
+			if TofuMail_DropDownMenu.initialize ~= TofuMail_OpenAll.ModuleMenu then
 				CloseDropDownMenus()
-				Postal_DropDownMenu.initialize = Postal_OpenAll.ModuleMenu
+				TofuMail_DropDownMenu.initialize = TofuMail_OpenAll.ModuleMenu
 			end
-			ToggleDropDownMenu(1, nil, Postal_DropDownMenu, self:GetName(), 0, 0)
+			ToggleDropDownMenu(1, nil, TofuMail_DropDownMenu, self:GetName(), 0, 0)
 		end)
-		Postal_OpenAllMenuButton:SetFrameLevel(Postal_OpenAllMenuButton:GetFrameLevel() + 1)
+		TofuMail_OpenAllMenuButton:SetFrameLevel(TofuMail_OpenAllMenuButton:GetFrameLevel() + 1)
 	end
 
 	self:RegisterEvent("MAIL_SHOW")
 	-- For enabling after a disable
 	button:Show()
-	Postal_OpenAllMenuButton:SetScript("OnHide", Postal_DropDownMenu.HideMenu)
-	Postal_OpenAllMenuButton:Show()
+	TofuMail_OpenAllMenuButton:SetScript("OnHide", TofuMail_DropDownMenu.HideMenu)
+	TofuMail_OpenAllMenuButton:Show()
 end
 
-function Postal_OpenAll:OnDisable()
+function TofuMail_OpenAll:OnDisable()
 	self:Reset()
 	button:Hide()
-	Postal_OpenAllMenuButton:SetScript("OnHide", nil)
-	Postal_OpenAllMenuButton:Hide()
+	TofuMail_OpenAllMenuButton:SetScript("OnHide", nil)
+	TofuMail_OpenAllMenuButton:Hide()
 end
 
-function Postal_OpenAll:MAIL_SHOW()
+function TofuMail_OpenAll:MAIL_SHOW()
 	self:RegisterEvent("MAIL_CLOSED", "Reset")
 	self:RegisterEvent("PLAYER_LEAVING_WORLD", "Reset")
 end
 
-function Postal_OpenAll:OpenAll()
+function TofuMail_OpenAll:OpenAll()
 	invFull = nil
 	skipFlag = false
 	openAllOverride = IsShiftKeyDown()
@@ -99,7 +99,7 @@ function Postal_OpenAll:OpenAll()
 		return
 	end
 
-	Postal:DisableInbox(1)
+	TofuMail:DisableInbox(1)
 	button:SetText(L["In Progress"])
 
 	self:RegisterEvent("UI_ERROR_MESSAGE")
@@ -108,7 +108,7 @@ function Postal_OpenAll:OpenAll()
 end
 
 -- Tofu: one pass over the mail the client shows (at most 50), last to first
-function Postal_OpenAll:StartPass()
+function TofuMail_OpenAll:StartPass()
 	refreshing = nil
 	mailIndex = GetInboxNumItems() or 0
 	passShown = mailIndex
@@ -122,7 +122,7 @@ function Postal_OpenAll:StartPass()
 end
 
 -- Tofu: the server answered (or the inbox changed): go on at once instead of waiting for the next poll
-function Postal_OpenAll:MAIL_INBOX_UPDATE()
+function TofuMail_OpenAll:MAIL_INBOX_UPDATE()
 	if refreshing then
 		updateFrame:Hide()
 		self:CheckRefresh()
@@ -133,14 +133,14 @@ function Postal_OpenAll:MAIL_INBOX_UPDATE()
 end
 
 -- Tofu: after a pass, more mail waits on the server than the client shows: ask for the list again and go on when it arrives
-function Postal_OpenAll:CheckRefresh()
+function TofuMail_OpenAll:CheckRefresh()
 	local shown = GetInboxNumItems() or 0
 	if shown > refreshShown then
 		return self:StartPass()
 	end
 	local now = GetTime()
 	if now - refreshStart > REFRESH_TIMEOUT then
-		Postal:Print("The server did not send the rest of your mail. Close and reopen the mailbox, then click Open All again.")
+		TofuMail:Print("The server did not send the rest of your mail. Close and reopen the mailbox, then click Open All again.")
 		return self:Finish()
 	end
 	if now - refreshAsked >= REFRESH_RETRY then
@@ -150,13 +150,13 @@ function Postal_OpenAll:CheckRefresh()
 	updateFrame:Show()
 end
 
-function Postal_OpenAll:ProcessNext()
+function TofuMail_OpenAll:ProcessNext()
 	if mailIndex > 0 then
 		-- Check if we need to wait for the mailbox to change
 		if wait then
-			-- Tofu: the take is done when its own item (or the mail's gold) has left the inbox; Postal:CheckTake re-sends it meanwhile
-			local state = Postal:CheckTake()
-			if state == "landed" and Postal.take.attach == 0 then
+			-- Tofu: the take is done when its own item (or the mail's gold) has left the inbox; TofuMail:CheckTake re-sends it meanwhile
+			local state = TofuMail:CheckTake()
+			if state == "landed" and TofuMail.take.attach == 0 then
 				-- Process next mail, gold has been taken
 				wait = false
 				mailIndex = mailIndex - 1
@@ -199,10 +199,10 @@ function Postal_OpenAll:ProcessNext()
 		end
 
 		-- Filter by mail type
-		local mailType = Postal:GetMailType(msgSubject)
+		local mailType = TofuMail:GetMailType(msgSubject)
 		if mailType == "NonAHMail" then
 			-- Skip player sent mail with attachments according to user options
-			if not (openAllOverride or Postal.db.profile.OpenAll.Attachments) and msgItem then
+			if not (openAllOverride or TofuMail.db.profile.OpenAll.Attachments) and msgItem then
 				mailIndex = mailIndex - 1
 				attachIndex = ATTACHMENTS_MAX_RECEIVE
 				return self:ProcessNext() -- tail call
@@ -214,7 +214,7 @@ function Postal_OpenAll:ProcessNext()
 				mailType = "Neutral"..mailType
 			end
 			-- Skip AH mail types according to user options
-			if not (openAllOverride or Postal.db.profile.OpenAll[mailType]) then
+			if not (openAllOverride or TofuMail.db.profile.OpenAll[mailType]) then
 				mailIndex = mailIndex - 1
 				attachIndex = ATTACHMENTS_MAX_RECEIVE
 				return self:ProcessNext() -- tail call
@@ -222,9 +222,9 @@ function Postal_OpenAll:ProcessNext()
 		end
 
 		-- Print message on next mail
-		if Postal.db.profile.OpenAll.SpamChat and attachIndex == ATTACHMENTS_MAX_RECEIVE then
-			local moneyString = msgMoney > 0 and " ["..Postal:GetMoneyString(msgMoney).."]" or ""
-			Postal:Print(format("%s %d: %s%s", L["Processing Message"], mailIndex, msgSubject or "", moneyString))
+		if TofuMail.db.profile.OpenAll.SpamChat and attachIndex == ATTACHMENTS_MAX_RECEIVE then
+			local moneyString = msgMoney > 0 and " ["..TofuMail:GetMoneyString(msgMoney).."]" or ""
+			TofuMail:Print(format("%s %d: %s%s", L["Processing Message"], mailIndex, msgSubject or "", moneyString))
 		end
 
 		-- Find next attachment index backwards
@@ -233,7 +233,7 @@ function Postal_OpenAll:ProcessNext()
 		end
 
 		-- Check for free bag space
-		if attachIndex > 0 and not invFull and Postal.db.profile.OpenAll.KeepFreeSpace>0 then
+		if attachIndex > 0 and not invFull and TofuMail.db.profile.OpenAll.KeepFreeSpace>0 then
 			local free=0
 			for bag=0,NUM_BAG_SLOTS do
 				local bagFree,bagFam = GetContainerNumFreeSlots(bag)
@@ -241,16 +241,16 @@ function Postal_OpenAll:ProcessNext()
 					free = free + bagFree
 				end
 			end
-			if free <= Postal.db.profile.OpenAll.KeepFreeSpace then
+			if free <= TofuMail.db.profile.OpenAll.KeepFreeSpace then
 				invFull = true
-				Postal:Print(format(L["Not taking more items as there are now only %d regular bagslots free."], free))
+				TofuMail:Print(format(L["Not taking more items as there are now only %d regular bagslots free."], free))
 			end
 		end
 
 		if attachIndex > 0 and not invFull then
 			-- If there's attachments, take the item
-			--Postal:Print("Getting Item from Message "..mailIndex..", "..attachIndex)
-			Postal:StartTake(mailIndex, attachIndex)
+			--TofuMail:Print("Getting Item from Message "..mailIndex..", "..attachIndex)
+			TofuMail:StartTake(mailIndex, attachIndex)
 			wait = true
 			-- Find next attachment index backwards
 			local attachIndex2 = attachIndex - 1
@@ -262,8 +262,8 @@ function Postal_OpenAll:ProcessNext()
 			updateFrame:Show()
 		elseif msgMoney > 0 then
 			-- No attachments, but there is money
-			--Postal:Print("Getting Gold from Message "..mailIndex)
-			Postal:StartTake(mailIndex, 0)
+			--TofuMail:Print("Getting Gold from Message "..mailIndex)
+			TofuMail:StartTake(mailIndex, 0)
 			wait = true
 
 			updateFrame:Show()
@@ -279,7 +279,7 @@ function Postal_OpenAll:ProcessNext()
 		local shown, total = GetInboxNumItems()
 		shown, total = shown or 0, total or 0
 		if total > shown and shown < passShown and not invFull then
-			Postal:Print(format("%d more messages wait on the server; fetching them.", total - shown))
+			TofuMail:Print(format("%d more messages wait on the server; fetching them.", total - shown))
 			refreshing = true
 			refreshShown = shown
 			refreshStart = GetTime()
@@ -294,7 +294,7 @@ function Postal_OpenAll:ProcessNext()
 end
 
 -- Reached the end of opening all selected mail
-function Postal_OpenAll:Finish()
+function TofuMail_OpenAll:Finish()
 	do
 		if IsAddOnLoaded("MrPlow") then
 			if MrPlow.DoStuff then
@@ -303,19 +303,19 @@ function Postal_OpenAll:Finish()
 				MrPlow:ParseInventory()
 			end
 		end
-		if skipFlag then Postal:Print(L["Some Messages May Have Been Skipped."]) end
+		if skipFlag then TofuMail:Print(L["Some Messages May Have Been Skipped."]) end
 		self:Reset()
 	end
 end
 
-function Postal_OpenAll:Reset(event)
+function TofuMail_OpenAll:Reset(event)
 	updateFrame:Hide()
 	refreshing = nil
 	wait = false
 	self:UnregisterEvent("UI_ERROR_MESSAGE")
 	self:UnregisterEvent("MAIL_INBOX_UPDATE")
 	button:SetText(L["Open All"])
-	Postal:DisableInbox()
+	TofuMail:DisableInbox()
 	InboxFrame_Update()
 	if event == "MAIL_CLOSED" or event == "PLAYER_LEAVING_WORLD" then
 		self:UnregisterEvent("MAIL_CLOSED")
@@ -323,7 +323,7 @@ function Postal_OpenAll:Reset(event)
 	end
 end
 
-function Postal_OpenAll:UI_ERROR_MESSAGE(event, error_message)
+function TofuMail_OpenAll:UI_ERROR_MESSAGE(event, error_message)
 	if error_message == ERR_INV_FULL then
 		invFull = true
 		wait = false
@@ -333,15 +333,15 @@ function Postal_OpenAll:UI_ERROR_MESSAGE(event, error_message)
 	end
 end
 
-function Postal_OpenAll.SetKeepFreeSpace(dropdownbutton, arg1)
-	Postal.db.profile.OpenAll.KeepFreeSpace = arg1
+function TofuMail_OpenAll.SetKeepFreeSpace(dropdownbutton, arg1)
+	TofuMail.db.profile.OpenAll.KeepFreeSpace = arg1
 end
 
-function Postal_OpenAll.ModuleMenu(self, level)
+function TofuMail_OpenAll.ModuleMenu(self, level)
 	if not level then return end
 	local info = self.info
 	wipe(info)
-	local db = Postal.db.profile.OpenAll
+	local db = TofuMail.db.profile.OpenAll
 	
 	if level == 1 + self.levelAdjust then
 		info.hasArrow = 1
@@ -368,7 +368,7 @@ function Postal_OpenAll.ModuleMenu(self, level)
 	elseif level == 2 + self.levelAdjust then
 
 		info.keepShownOnClick = 1
-		info.func = Postal.SaveOption
+		info.func = TofuMail.SaveOption
 		info.arg1 = "OpenAll"
 
 		if UIDROPDOWNMENU_MENU_VALUE == "AHMail" then
@@ -439,7 +439,7 @@ function Postal_OpenAll.ModuleMenu(self, level)
 			info.text = L["Verbose mode"]
 			info.hasArrow = nil
 			info.value = nil
-			info.func = Postal.SaveOption
+			info.func = TofuMail.SaveOption
 			info.arg2 = "SpamChat"
 			info.checked = db.SpamChat
 			UIDropDownMenu_AddButton(info, level)
@@ -448,8 +448,8 @@ function Postal_OpenAll.ModuleMenu(self, level)
 	elseif level == 3 + self.levelAdjust then
 		if UIDROPDOWNMENU_MENU_VALUE == "KeepFreeSpace" then
 			local keepFree = db.KeepFreeSpace
-			info.func = Postal_OpenAll.SetKeepFreeSpace
-			for _, v in ipairs(Postal.keepFreeOptions) do
+			info.func = TofuMail_OpenAll.SetKeepFreeSpace
+			for _, v in ipairs(TofuMail.keepFreeOptions) do
 				info.text = v
 				info.checked = v == keepFree
 				info.arg1 = v

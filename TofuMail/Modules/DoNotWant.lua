@@ -1,13 +1,13 @@
-﻿local Postal = LibStub("AceAddon-3.0"):GetAddon("Postal")
-local Postal_DoNotWant = Postal:NewModule("DoNotWant", "AceHook-3.0")
-local L = LibStub("AceLocale-3.0"):GetLocale("Postal")
-Postal_DoNotWant.description = L["Shows a clickable visual icon as to whether a mail will be returned or deleted on expiry."]
+﻿local TofuMail = LibStub("AceAddon-3.0"):GetAddon("TofuMail")
+local TofuMail_DoNotWant = TofuMail:NewModule("DoNotWant", "AceHook-3.0")
+local L = LibStub("AceLocale-3.0"):GetLocale("TofuMail")
+TofuMail_DoNotWant.description = L["Shows a clickable visual icon as to whether a mail will be returned or deleted on expiry."]
 
 local _G = getfenv(0)
 local selectedID
 local selectedIDmoney
 
-StaticPopupDialogs["POSTAL_DELETE_MAIL"] = {
+StaticPopupDialogs["TOFUMAIL_DELETE_MAIL"] = {
 	text = DELETE_MAIL_CONFIRMATION,
 	button1 = ACCEPT,
 	button2 = CANCEL,
@@ -21,7 +21,7 @@ StaticPopupDialogs["POSTAL_DELETE_MAIL"] = {
 	hideOnEscape = 1
 }
 
-StaticPopupDialogs["POSTAL_DELETE_MONEY"] = {
+StaticPopupDialogs["TOFUMAIL_DELETE_MONEY"] = {
 	text = DELETE_MONEY_CONFIRMATION,
 	button1 = ACCEPT,
 	button2 = CANCEL,
@@ -39,7 +39,7 @@ StaticPopupDialogs["POSTAL_DELETE_MONEY"] = {
 	hideOnEscape = 1
 }
 
-function Postal_DoNotWant.Click(self, button, down)
+function TofuMail_DoNotWant.Click(self, button, down)
 	selectedID = self.id + (InboxFrame.pageNum-1)*7
 	local packageIcon, stationeryIcon, sender, subject, money, CODAmount, daysLeft, itemCount, wasRead, wasReturned, textCreated, canReply = GetInboxHeaderInfo(selectedID)
 	selectedIDmoney = money
@@ -50,10 +50,10 @@ function Postal_DoNotWant.Click(self, button, down)
 	end
 	if InboxItemCanDelete(selectedID) then
 		if firstAttachName then
-			StaticPopup_Show("POSTAL_DELETE_MAIL", firstAttachName)
+			StaticPopup_Show("TOFUMAIL_DELETE_MAIL", firstAttachName)
 			return
 		elseif money and money > 0 then
-			StaticPopup_Show("POSTAL_DELETE_MONEY")
+			StaticPopup_Show("TOFUMAIL_DELETE_MONEY")
 			return
 		else
 			DeleteInboxItem(selectedID)
@@ -66,7 +66,7 @@ function Postal_DoNotWant.Click(self, button, down)
 	--HideUIPanel(OpenMailFrame)
 end
 
-function Postal_DoNotWant:OnEnable()
+function TofuMail_DoNotWant:OnEnable()
 	-- Create the icons
 	for i = 1, 7 do
 		local b = _G["MailItem"..i.."ExpireTime"]
@@ -79,7 +79,7 @@ function Postal_DoNotWant:OnEnable()
 			b.returnicon.texture:SetAllPoints()
 			b.returnicon.texture:SetTexCoord(1, 0, 0, 1) -- flips image left/right
 			b.returnicon.id = i
-			b.returnicon:SetScript("OnClick", Postal_DoNotWant.Click)
+			b.returnicon:SetScript("OnClick", TofuMail_DoNotWant.Click)
 			b.returnicon:SetScript("OnEnter", b:GetScript("OnEnter"))
 			b.returnicon:SetScript("OnLeave", b:GetScript("OnLeave"))
 		end
@@ -90,7 +90,7 @@ function Postal_DoNotWant:OnEnable()
 	self:RawHook("InboxFrame_Update", true)
 end
 
-function Postal_DoNotWant:OnDisable()
+function TofuMail_DoNotWant:OnDisable()
 	if self:IsHooked("InboxFrame_Update") then
 		self:Unhook("InboxFrame_Update")
 	end
@@ -99,7 +99,7 @@ function Postal_DoNotWant:OnDisable()
 	end
 end
 
-function Postal_DoNotWant:InboxFrame_Update()
+function TofuMail_DoNotWant:InboxFrame_Update()
 	self.hooks["InboxFrame_Update"]()
 	for i = 1, 7 do
 		local index = i + (InboxFrame.pageNum-1)*7

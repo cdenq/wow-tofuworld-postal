@@ -1,6 +1,6 @@
-﻿local Postal = LibStub("AceAddon-3.0"):NewAddon("Postal", "AceEvent-3.0", "AceHook-3.0")
-local L = LibStub("AceLocale-3.0"):GetLocale("Postal")
-_G["Postal"] = Postal
+﻿local TofuMail = LibStub("AceAddon-3.0"):NewAddon("TofuMail", "AceEvent-3.0", "AceHook-3.0")
+local L = LibStub("AceLocale-3.0"):GetLocale("TofuMail")
+_G["TofuMail"] = TofuMail
 
 -- defaults for storage
 local defaults = {
@@ -57,19 +57,19 @@ local defaults = {
 local _G = getfenv(0)
 local t = {}
 local aboutFrame
-Postal.keepFreeOptions = {0, 1, 2, 3, 5, 10, 15, 20, 25, 30}
+TofuMail.keepFreeOptions = {0, 1, 2, 3, 5, 10, 15, 20, 25, 30}
 -- Tofu: minimum delay in seconds between mail takes (OpenSpeed, default 0), counted from when the last take shows as landed; the learned gap below is added on top when larger
-Postal.openSpeedOptions = {0, 0.1, 0.2, 0.3, 0.5, 1}
+TofuMail.openSpeedOptions = {0, 0.1, 0.2, 0.3, 0.5, 1}
 -- Tofu: taking mail. The 3.3.5a client ignores a mail request sent while its last one is still open, so each take is confirmed by its own item (or the mail's gold) leaving the inbox, and re-sent while it is still there.
 -- TakePoll: how often the inbox is rechecked while waiting (also on every MAIL_INBOX_UPDATE); TakeRetry: re-send a take still in the inbox after this long; TakeMaxSends: sends per take at most; TakeTimeout: give up on one take after this long.
 -- take.gap: learned this session; starts at 0 and grows by TakeGapStep (up to TakeGapMax) each time a take needed a re-send, so the next take waits until this client is ready again.
-Postal.TakePoll = 0.03
-Postal.TakeGapStep = 0.05
-Postal.TakeGapMax = 0.5
-Postal.TakeRetry = 0.4
-Postal.TakeMaxSends = 8
-Postal.TakeTimeout = 10
-Postal.take = {gap = 0}
+TofuMail.TakePoll = 0.03
+TofuMail.TakeGapStep = 0.05
+TofuMail.TakeGapMax = 0.5
+TofuMail.TakeRetry = 0.4
+TofuMail.TakeMaxSends = 8
+TofuMail.TakeTimeout = 10
+TofuMail.take = {gap = 0}
 
 -- Identifies a mail by fields a take does not change, so a mail that moved to another index is told apart
 local function TakeMailSig(m)
@@ -87,7 +87,7 @@ local function TakeSend(t)
 end
 
 -- Takes item `attach` of mail `m`, or its gold when attach is 0
-function Postal:StartTake(m, attach)
+function TofuMail:StartTake(m, attach)
 	local t, now = self.take, GetTime()
 	t.mail, t.attach = m, attach
 	t.sig = TakeMailSig(m)
@@ -107,7 +107,7 @@ local function TakeStillThere(t)
 end
 
 -- Returns "landed", "wait", or "timeout" for the take in progress
-function Postal:CheckTake()
+function TofuMail:CheckTake()
 	local t, now = self.take, GetTime()
 	if not TakeStillThere(t) then
 		if not t.landed then
@@ -132,44 +132,49 @@ function Postal:CheckTake()
 	return "wait"
 end
 
--- Tofu: /postaltrace prints every take, re-send, landing, inbox update, and red error with a timestamp (this session only)
-Postal.trace = false
-function Postal:Trace(fmt, ...)
+-- Tofu: /tofumail trace (or /tm trace) prints every take, re-send, landing, inbox update, and red error with a timestamp (this session only)
+TofuMail.trace = false
+function TofuMail:Trace(fmt, ...)
 	if self.trace then
-		DEFAULT_CHAT_FRAME:AddMessage(format("|cff33ff99Postal trace|r %.2f "..fmt, GetTime(), ...))
+		DEFAULT_CHAT_FRAME:AddMessage(format("|cff33ff99Tofu Mail trace|r %.2f "..fmt, GetTime(), ...))
 	end
 end
-SLASH_POSTALTRACE1 = "/postaltrace"
-SlashCmdList["POSTALTRACE"] = function()
-	Postal.trace = not Postal.trace
-	DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Postal|r trace "..(Postal.trace and "on (type /postaltrace again to stop)" or "off"))
+SLASH_TOFUMAIL1 = "/tofumail"
+SLASH_TOFUMAIL2 = "/tm"
+SlashCmdList["TOFUMAIL"] = function(msg)
+	if strlower(strtrim(msg or "")) == "trace" then
+		TofuMail.trace = not TofuMail.trace
+		DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Tofu Mail|r: trace "..(TofuMail.trace and "on (type /tofumail trace again to stop)" or "off"))
+	else
+		DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Tofu Mail|r: options are in the arrow menu at the top right of the mailbox. /tofumail trace turns a troubleshooting log on or off.")
+	end
 end
 local traceFrame = CreateFrame("Frame")
 traceFrame:RegisterEvent("MAIL_INBOX_UPDATE")
 traceFrame:RegisterEvent("UI_ERROR_MESSAGE")
 traceFrame:RegisterEvent("MAIL_CLOSED")
 traceFrame:SetScript("OnEvent", function(self, event, arg1)
-	if not Postal.trace then return end
+	if not TofuMail.trace then return end
 	if event == "MAIL_INBOX_UPDATE" then
 		local shown, total = GetInboxNumItems()
-		Postal:Trace("inbox update: %d shown, %d on the server", shown or 0, total or 0)
+		TofuMail:Trace("inbox update: %d shown, %d on the server", shown or 0, total or 0)
 	elseif event == "UI_ERROR_MESSAGE" then
-		Postal:Trace("red error: %s", tostring(arg1))
+		TofuMail:Trace("red error: %s", tostring(arg1))
 	else
-		Postal:Trace("mailbox closed")
+		TofuMail:Trace("mailbox closed")
 	end
 end)
 
--- Use a common frame and setup some common functions for the Postal dropdown menus
-local Postal_DropDownMenu = CreateFrame("Frame", "Postal_DropDownMenu")
-Postal_DropDownMenu.displayMode = "MENU"
-Postal_DropDownMenu.info = {}
-Postal_DropDownMenu.levelAdjust = 0
-Postal_DropDownMenu.UncheckHack = function(dropdownbutton)
+-- Use a common frame and setup some common functions for the Tofu Mail dropdown menus
+local TofuMail_DropDownMenu = CreateFrame("Frame", "TofuMail_DropDownMenu")
+TofuMail_DropDownMenu.displayMode = "MENU"
+TofuMail_DropDownMenu.info = {}
+TofuMail_DropDownMenu.levelAdjust = 0
+TofuMail_DropDownMenu.UncheckHack = function(dropdownbutton)
 	_G[dropdownbutton:GetName().."Check"]:Hide()
 end
-Postal_DropDownMenu.HideMenu = function()
-	if UIDROPDOWNMENU_OPEN_MENU == Postal_DropDownMenu then
+TofuMail_DropDownMenu.HideMenu = function()
+	if UIDROPDOWNMENU_OPEN_MENU == TofuMail_DropDownMenu then
 		CloseDropDownMenus()
 	end
 end
@@ -189,15 +194,15 @@ end
 
 
 ---------------------------
--- Postal Core Functions --
+-- Tofu Mail Core Functions --
 ---------------------------
 
-function Postal:OnInitialize()
+function TofuMail:OnInitialize()
 	-- Version number
-	if not self.version then self.version = GetAddOnMetadata("Postal", "Version") end
+	if not self.version then self.version = GetAddOnMetadata("TofuMail", "Version") end
 
 	-- Initialize database
-	self.db = LibStub("AceDB-3.0"):New("Postal3DB", defaults)
+	self.db = LibStub("AceDB-3.0"):New("TofuMailDB", defaults)
 	self.db.RegisterCallback(self, "OnProfileChanged", "OnProfileChanged")
 	self.db.RegisterCallback(self, "OnProfileCopied", "OnProfileChanged")
 	self.db.RegisterCallback(self, "OnProfileReset", "OnProfileChanged")
@@ -214,26 +219,26 @@ function Postal:OnInitialize()
 	self:RegisterEvent("MAIL_CLOSED")
 
 	-- Create the Menu Button
-	local Postal_ModuleMenuButton = CreateFrame("Button", "Postal_ModuleMenuButton", MailFrame)
-	Postal_ModuleMenuButton:SetWidth(25)
-	Postal_ModuleMenuButton:SetHeight(25)
-	Postal_ModuleMenuButton:SetPoint("TOPRIGHT", -53, -12)
-	Postal_ModuleMenuButton:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
-	Postal_ModuleMenuButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Round")
-	Postal_ModuleMenuButton:SetDisabledTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Disabled")
-	Postal_ModuleMenuButton:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down")
-	Postal_ModuleMenuButton:SetScript("OnClick", function(self, button, down)
-		if Postal_DropDownMenu.initialize ~= Postal.Menu then
+	local TofuMail_ModuleMenuButton = CreateFrame("Button", "TofuMail_ModuleMenuButton", MailFrame)
+	TofuMail_ModuleMenuButton:SetWidth(25)
+	TofuMail_ModuleMenuButton:SetHeight(25)
+	TofuMail_ModuleMenuButton:SetPoint("TOPRIGHT", -53, -12)
+	TofuMail_ModuleMenuButton:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+	TofuMail_ModuleMenuButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Round")
+	TofuMail_ModuleMenuButton:SetDisabledTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Disabled")
+	TofuMail_ModuleMenuButton:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down")
+	TofuMail_ModuleMenuButton:SetScript("OnClick", function(self, button, down)
+		if TofuMail_DropDownMenu.initialize ~= TofuMail.Menu then
 			CloseDropDownMenus()
-			Postal_DropDownMenu.initialize = Postal.Menu
+			TofuMail_DropDownMenu.initialize = TofuMail.Menu
 		end
-		ToggleDropDownMenu(1, nil, Postal_DropDownMenu, self:GetName(), 0, 0)
+		ToggleDropDownMenu(1, nil, TofuMail_DropDownMenu, self:GetName(), 0, 0)
 	end)
-	Postal_ModuleMenuButton:SetScript("OnHide", Postal_DropDownMenu.HideMenu)
+	TofuMail_ModuleMenuButton:SetScript("OnHide", TofuMail_DropDownMenu.HideMenu)
 
 	-- Create 7 buttons for mouseover on long subject lines
 	for i = 1, 7 do
-		local b = CreateFrame("Button", "PostalSubjectHover"..i, _G["MailItem"..i])
+		local b = CreateFrame("Button", "TofuMailSubjectHover"..i, _G["MailItem"..i])
 		b:SetID(i)
 		b:SetAllPoints(_G["MailItem"..i.."Subject"])
 		b:SetScript("OnEnter", subjectHoverIn)
@@ -241,12 +246,12 @@ function Postal:OnInitialize()
 	end
 
 	-- To fix Blizzard's bug caused by the new "self:SetFrameLevel(2);"
-	hooksecurefunc("UIDropDownMenu_CreateFrames", Postal.FixMenuFrameLevels)
+	hooksecurefunc("UIDropDownMenu_CreateFrames", TofuMail.FixMenuFrameLevels)
 
 	self.OnInitialize = nil
 end
 
-function Postal:OnProfileChanged(event, database, newProfileKey)
+function TofuMail:OnProfileChanged(event, database, newProfileKey)
 	for name, module in self:IterateModules() do 
 		if self.db.profile.ModuleEnabledState[name] then
 			module:Enable()
@@ -256,7 +261,7 @@ function Postal:OnProfileChanged(event, database, newProfileKey)
 	end
 end
 
-function Postal:OnModuleEnable_Common()
+function TofuMail:OnModuleEnable_Common()
 	-- If the module is enabled with the MailFrame open (at mailbox)
 	-- run the MAIL_SHOW() event function
 	if self.MAIL_SHOW and MailFrame:IsVisible() then
@@ -266,44 +271,44 @@ end
 
 -- Hides the minimap unread mail button if there are no unread mail on closing the mailbox.
 -- Does not scan past the first 50 items since only the first 50 are viewable.
-function Postal:MAIL_CLOSED()
+function TofuMail:MAIL_CLOSED()
 	for i = 1, GetInboxNumItems() do
 		if not select(9, GetInboxHeaderInfo(i)) then return end
 	end
 	MiniMapMailFrame:Hide()
 end
 
-function Postal:Print(...)
-	local text = "|cff33ff99Postal|r:"
+function TofuMail:Print(...)
+	local text = "|cff33ff99Tofu Mail|r:"
 	for i = 1, select("#", ...) do
 		text = text.." "..tostring(select(i, ...))
 	end
 	print(text)
 end
 
-function Postal.SaveOption(dropdownbutton, arg1, arg2, checked)
-	Postal.db.profile[arg1][arg2] = checked
+function TofuMail.SaveOption(dropdownbutton, arg1, arg2, checked)
+	TofuMail.db.profile[arg1][arg2] = checked
 end
 
-function Postal.ToggleModule(dropdownbutton, arg1, arg2, checked)
-	Postal.db.profile.ModuleEnabledState[arg1] = checked
+function TofuMail.ToggleModule(dropdownbutton, arg1, arg2, checked)
+	TofuMail.db.profile.ModuleEnabledState[arg1] = checked
 	if checked then arg2:Enable() else arg2:Disable() end
 end
 
-function Postal.SetOpenSpeed(dropdownbutton, arg1, arg2, checked)
-	Postal.db.profile.OpenSpeed = arg1
+function TofuMail.SetOpenSpeed(dropdownbutton, arg1, arg2, checked)
+	TofuMail.db.profile.OpenSpeed = arg1
 end
 
-function Postal.ProfileFunc(dropdownbutton, arg1, arg2, checked)
+function TofuMail.ProfileFunc(dropdownbutton, arg1, arg2, checked)
 	if arg1 == "NewProfile" then
-		StaticPopup_Show("POSTAL_NEW_PROFILE")
+		StaticPopup_Show("TOFUMAIL_NEW_PROFILE")
 	else
-		Postal.db[arg1](Postal.db, arg2)
+		TofuMail.db[arg1](TofuMail.db, arg2)
 	end
 	CloseDropDownMenus()
 end
 
-StaticPopupDialogs["POSTAL_NEW_PROFILE"] = {
+StaticPopupDialogs["TOFUMAIL_NEW_PROFILE"] = {
 	text = L["New Profile Name:"],
 	button1 = ACCEPT,
 	button2 = CANCEL,
@@ -311,16 +316,16 @@ StaticPopupDialogs["POSTAL_NEW_PROFILE"] = {
 	maxLetters = 128,
 	hasWideEditBox = 1,
 	OnAccept = function(self)
-		Postal.db:SetProfile(strtrim(self.wideEditBox:GetText()))
+		TofuMail.db:SetProfile(strtrim(self.wideEditBox:GetText()))
 	end,
 	OnShow = function(self)
-		self.wideEditBox:SetText(Postal.db:GetCurrentProfile())
+		self.wideEditBox:SetText(TofuMail.db:GetCurrentProfile())
 		self.wideEditBox:SetFocus()
 	end,
 	OnHide = StaticPopupDialogs["SET_GUILDMOTD"].OnHide,
 	EditBoxOnEnterPressed = function(self)
 		local parent = self:GetParent()
-		Postal.db:SetProfile(strtrim(parent.wideEditBox:GetText()))
+		TofuMail.db:SetProfile(strtrim(parent.wideEditBox:GetText()))
 		parent:Hide()
 	end,
 	EditBoxOnEscapePressed = StaticPopupDialogs["SET_GUILDMOTD"].EditBoxOnEscapePressed,
@@ -330,13 +335,13 @@ StaticPopupDialogs["POSTAL_NEW_PROFILE"] = {
 	hideOnEscape = 1
 }
 
-function Postal.Menu(self, level)
+function TofuMail.Menu(self, level)
 	if not level then return end
 	local info = self.info
 	wipe(info)
 	if level == 1 then
 		info.isTitle = 1
-		info.text = "Postal"
+		info.text = "Tofu Mail"
 		info.notCheckable = 1
 		UIDropDownMenu_AddButton(info, level)
 
@@ -345,9 +350,9 @@ function Postal.Menu(self, level)
 		info.notCheckable = nil
 
 		info.keepShownOnClick = 1
-		for name, module in Postal:IterateModules() do 
+		for name, module in TofuMail:IterateModules() do 
 			info.text = L[name]
-			info.func = Postal.ToggleModule
+			info.func = TofuMail.ToggleModule
 			info.arg1 = name
 			info.arg2 = module
 			info.checked = module:IsEnabled()
@@ -377,7 +382,7 @@ function Postal.Menu(self, level)
 		wipe(info)
 		info.notCheckable = 1
 		info.text = L["Help"]
-		info.func = Postal.About
+		info.func = TofuMail.About
 		UIDropDownMenu_AddButton(info, level)
 
 		info.disabled = 1
@@ -394,10 +399,10 @@ function Postal.Menu(self, level)
 	elseif level == 2 then
 		if UIDROPDOWNMENU_MENU_VALUE == "OpenSpeed" then
 			-- Tofu: mail is taken as soon as the server confirms each take; this is only a minimum delay between takes
-			local speed = Postal.db.profile.OpenSpeed
-			for _, s in ipairs(Postal.openSpeedOptions) do
+			local speed = TofuMail.db.profile.OpenSpeed
+			for _, s in ipairs(TofuMail.openSpeedOptions) do
 				info.text = format("%0.2f", s)
-				info.func = Postal.SetOpenSpeed
+				info.func = TofuMail.SetOpenSpeed
 				info.checked = s == speed
 				info.arg1 = s
 				UIDropDownMenu_AddButton(info, level)
@@ -424,13 +429,13 @@ function Postal.Menu(self, level)
 
 			info.hasArrow = nil
 			info.keepShownOnClick = nil
-			info.func = Postal.ProfileFunc
+			info.func = TofuMail.ProfileFunc
 			info.arg1 = "NewProfile"
 			info.text = L["New Profile"]
 			UIDropDownMenu_AddButton(info, level)
 
 			info.text = L["Reset Profile"]
-			info.func = Postal.ProfileFunc
+			info.func = TofuMail.ProfileFunc
 			info.arg1 = "ResetProfile"
 			info.arg2 = nil
 			UIDropDownMenu_AddButton(info, level)
@@ -445,10 +450,10 @@ function Postal.Menu(self, level)
 
 	elseif level == 3 then
 		if UIDROPDOWNMENU_MENU_VALUE == "SetProfile" then
-			local cur = Postal.db:GetCurrentProfile()
-			Postal.db:GetProfiles(t)
+			local cur = TofuMail.db:GetCurrentProfile()
+			TofuMail.db:GetProfiles(t)
 			table.sort(t)
-			info.func = Postal.ProfileFunc
+			info.func = TofuMail.ProfileFunc
 			info.arg1 = "SetProfile"
 			for i = 1, #t do
 				local s = t[i]
@@ -459,10 +464,10 @@ function Postal.Menu(self, level)
 			end
 
 		elseif UIDROPDOWNMENU_MENU_VALUE == "CopyProfile" or UIDROPDOWNMENU_MENU_VALUE == "DeleteProfile" then
-			local cur = Postal.db:GetCurrentProfile()
-			Postal.db:GetProfiles(t)
+			local cur = TofuMail.db:GetCurrentProfile()
+			TofuMail.db:GetProfiles(t)
 			table.sort(t)
-			info.func = Postal.ProfileFunc
+			info.func = TofuMail.ProfileFunc
 			info.arg1 = UIDROPDOWNMENU_MENU_VALUE
 			info.notCheckable = 1
 			for i = 1, #t do
@@ -490,14 +495,14 @@ function Postal.Menu(self, level)
 	end
 end
 
-function Postal:CreateAboutFrame()
+function TofuMail:CreateAboutFrame()
 	if not aboutFrame and Chatter and ChatterCopyFrame then
 		aboutFrame = ChatterCopyFrame
 		aboutFrame.editBox = Chatter:GetModule("Chat Copy").editBox
 	end
 	if not aboutFrame or not aboutFrame.editBox then
-		aboutFrame = CreateFrame("Frame", "PostalAboutFrame", UIParent)
-		tinsert(UISpecialFrames, "PostalAboutFrame")
+		aboutFrame = CreateFrame("Frame", "TofuMailAboutFrame", UIParent)
+		tinsert(UISpecialFrames, "TofuMailAboutFrame")
 		aboutFrame:SetBackdrop({
 			bgFile = [[Interface\DialogFrame\UI-DialogBox-Background]],
 			edgeFile = [[Interface\DialogFrame\UI-DialogBox-Border]],
@@ -511,7 +516,7 @@ function Postal:CreateAboutFrame()
 		aboutFrame:Hide()
 		aboutFrame:SetFrameStrata("DIALOG")
 
-		local scrollArea = CreateFrame("ScrollFrame", "PostalAboutScroll", aboutFrame, "UIPanelScrollFrameTemplate")
+		local scrollArea = CreateFrame("ScrollFrame", "TofuMailAboutScroll", aboutFrame, "UIPanelScrollFrameTemplate")
 		scrollArea:SetPoint("TOPLEFT", aboutFrame, "TOPLEFT", 8, -30)
 		scrollArea:SetPoint("BOTTOMRIGHT", aboutFrame, "BOTTOMRIGHT", -30, 8)
 
@@ -531,17 +536,17 @@ function Postal:CreateAboutFrame()
 		local close = CreateFrame("Button", nil, aboutFrame, "UIPanelCloseButton")
 		close:SetPoint("TOPRIGHT", aboutFrame, "TOPRIGHT")
 	end
-	Postal.CreateAboutFrame = nil -- Kill ourselves
+	TofuMail.CreateAboutFrame = nil -- Kill ourselves
 end
 
-function Postal.About()
-	if Postal.CreateAboutFrame then Postal:CreateAboutFrame() end
-	local version = GetAddOnMetadata("Postal", "Version")
+function TofuMail.About()
+	if TofuMail.CreateAboutFrame then TofuMail:CreateAboutFrame() end
+	local version = GetAddOnMetadata("TofuMail", "Version")
 	wipe(t)
-	tinsert(t, "|cFFFFCC00"..GetAddOnMetadata("Postal", "Title").." v"..version.."|r")
+	tinsert(t, "|cFFFFCC00"..GetAddOnMetadata("TofuMail", "Title").." v"..version.."|r")
 	tinsert(t, "-----")
 	tinsert(t, "")
-	for name, module in Postal:IterateModules() do
+	for name, module in TofuMail:IterateModules() do
 		tinsert(t, "|cffffcc00"..name.."|r")
 		if module.description then
 			tinsert(t, module.description)
@@ -553,9 +558,9 @@ function Postal.About()
 		tinsert(t, "")
 	end
 	tinsert(t, "-----")
-	tinsert(t, L["Please post bugs or suggestions at the wowace forums thread at |cFF00FFFFhttp://forums.wowace.com/showthread.php?t=3909|r. When posting bugs, indicate your locale and Postal's version number v%s."]:format(version))
+	tinsert(t, "Tofu Worldview's copy of Postal 3.3.2 by Xinhuan, with faster mail taking.")
 	tinsert(t, "")
-	tinsert(t, "- Xinhuan (Blackrock US Alliance)")
+	tinsert(t, "Original Postal: Xinhuan (Blackrock US Alliance)")
 	tinsert(t, "")
 	aboutFrame.editBox:SetText(table.concat(t, "\n"))
 	aboutFrame:Show()
@@ -569,7 +574,7 @@ local function FixFrameLevel(level, ...)
 		button:SetFrameLevel(level)
 	end
 end
-function Postal.FixMenuFrameLevels()
+function TofuMail.FixMenuFrameLevels()
 	for i = 1, 3 do
 		local f = _G["DropDownList"..i]
 		if f then
@@ -584,7 +589,7 @@ end
 
 -- Disable Inbox Clicks
 local function noop() end
-function Postal:DisableInbox(disable)
+function TofuMail:DisableInbox(disable)
 	if disable then
 		if not self:IsHooked("InboxFrame_OnClick") then
 			self:RawHook("InboxFrame_OnClick", noop, true)
@@ -610,7 +615,7 @@ local SubjectPatterns = {
 	AHSuccess = gsub(AUCTION_SOLD_MAIL_SUBJECT, "%%s", ".*"),
 	AHWon = gsub(AUCTION_WON_MAIL_SUBJECT, "%%s", ".*"),
 }
-function Postal:GetMailType(msgSubject)
+function TofuMail:GetMailType(msgSubject)
 	if msgSubject then
 		for k, v in pairs(SubjectPatterns) do
 			if msgSubject:find(v) then return k end
@@ -619,7 +624,7 @@ function Postal:GetMailType(msgSubject)
 	return "NonAHMail"
 end
 
-function Postal:GetMoneyString(money)
+function TofuMail:GetMoneyString(money)
 	local gold = floor(money / 10000)
 	local silver = floor((money - gold * 10000) / 100)
 	local copper = mod(money, 100)
@@ -632,7 +637,7 @@ function Postal:GetMoneyString(money)
 	end
 end
 
-function Postal:CountItemsAndMoney()
+function TofuMail:CountItemsAndMoney()
 	local numAttach = 0
 	local numGold = 0
 	for i = 1, GetInboxNumItems() do

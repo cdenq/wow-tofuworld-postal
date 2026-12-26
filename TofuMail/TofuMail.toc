@@ -1,0 +1,40 @@
+## Interface: 30300
+## Version: 3.3.2-tofu4
+## Title: Tofu Mail
+## Author: Xinhuan (original Postal); Tofu Worldview
+## X-Credits: Ammo, Rabbit, Grennon, Mikk
+## X-Category: Mail
+## Notes: Tofu Mail: Enhanced Mailbox support
+## Notes-ruRU: Tofu Mail: Расширенная поддержка почтового ящика
+## Notes-frFR: Tofu Mail: améliorations diverses de l'interface d'envoi/réception de courriers.
+## Notes-esES: Tofu Mail: soporte mejorado para el buzon
+## Notes-zhTW: Tofu Mail: 強化信箱功能。
+## Notes-zhCN: Tofu Mail: 增强信箱功能
+## OptionalDeps: Ace3
+## SavedVariables: TofuMailDB
+## X-Tofu-Source: https://github.com/cdenq/wow-tofuworld-tofumail
+
+## LoadManagers: AddonLoader
+## X-LoadOn-Mailbox: true
+
+#@no-lib-strip@
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.xml
+Libs\AceAddon-3.0\AceAddon-3.0.xml
+Libs\AceEvent-3.0\AceEvent-3.0.xml
+Libs\AceDB-3.0\AceDB-3.0.xml
+Libs\AceHook-3.0\AceHook-3.0.xml
+Libs\AceLocale-3.0\AceLocale-3.0.xml
+#@end-no-lib-strip@
+
+Localization.lua
+TofuMail.lua
+
+Modules\Express.lua
+Modules\OpenAll.lua
+Modules\Wire.lua
+Modules\Select.lua
+Modules\TradeBlock.lua
+Modules\Rake.lua
+Modules\BlackBook.lua
+Modules\DoNotWant.lua
